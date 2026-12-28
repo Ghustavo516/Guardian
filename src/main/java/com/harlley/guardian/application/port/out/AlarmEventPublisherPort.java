@@ -1,4 +1,8 @@
 package com.harlley.guardian.application.port.out;
 
-public class AlarmEventPublisherPort {
+import com.harlley.guardian.domain.model.AlarmEvent;
+
+public interface AlarmEventPublisherPort {
+
+    void publish(AlarmEvent event);
 }

@@ -1,0 +1,83 @@
+services:
+  mqtt-init:
+    image: eclipse-mosquitto:2
+    user: "0:0"
+    restart: "no"
+    volumes:
+      - mqtt-auth:/auth
+      - mqtt-secrets:/secrets
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        umask 077
+        if [ ! -s /secrets/mqtt-password ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d '[:space:]' > /secrets/mqtt-password
+        fi
+        chown 0:1883 /secrets/mqtt-password
+        chmod 640 /secrets/mqtt-password
+        if [ ! -s /auth/passwd ]; then
+          mosquitto_passwd -b -c /auth/passwd guardian "$$(cat /secrets/mqtt-password)"
+        fi
+        chown 1883:1883 /auth/passwd
+        chmod 600 /auth/passwd
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto
+    restart: unless-stopped
+    depends_on:
+      mqtt-init:
+        condition: service_completed_successfully
+    ports:
+      - "${MQTT_BIND_IP:-127.0.0.1}:1883:1883"
+    volumes:
+      - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+      - mqtt-auth:/mosquitto/auth:ro
+    networks:
+      - guardian-network
+
+  guardian:
+    build: .
+    container_name: guardian
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      TZ: America/Sao_Paulo
+      SERVER_PORT: "${SERVER_PORT:-8095}"
+      INTELBRAS_HOST: "${INTELBRAS_HOST:?Defina o IP da central}"
+      INTELBRAS_PORT: "${INTELBRAS_PORT:-9009}"
+      INTELBRAS_USER_PASSWORD: "${INTELBRAS_USER_PASSWORD:?Defina a senha da central}"
+      MQTT_ENABLED: "true"
+      MQTT_HOST: "mosquitto"
+      MQTT_PORT: "1883"
+      MQTT_USERNAME: "guardian"
+      MQTT_TLS_ENABLED: "false"
+    group_add:
+      - "1883"
+    volumes:
+      - mqtt-secrets:/run/guardian:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export MQTT_PASSWORD="$$(cat /run/guardian/mqtt-password)"
+        exec java -jar /app/app.jar
+    ports:
+      - "127.0.0.1:${SERVER_PORT:-8095}:${SERVER_PORT:-8095}"
+    networks:
+      - guardian-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  mosquitto-data:
+  mqtt-auth:
+  mqtt-secrets:
+
+networks:
+  guardian-network:
+    driver: bridge
