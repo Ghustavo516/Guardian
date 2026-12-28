@@ -28,6 +28,12 @@ public class MqttAlarmEventPublisherAdapter implements AlarmEventPublisherPort {
 
     @Override
     public void publish(AlarmEvent event) {
+        log.info("Evento recebido pelo adapter MQTT: {} | Zona: {}", event.type(), event.zoneNumber());
+
+        if (!mqttClient.getState().isConnected()) {
+            log.warn("MQTT indisponível. Evento não publicado: {}", event.type());
+            return;
+        }
 
         if (!mqttClient.getState().isConnected()) {
             log.warn("MQTT indisponível. Evento não publicado: {}", event.type());

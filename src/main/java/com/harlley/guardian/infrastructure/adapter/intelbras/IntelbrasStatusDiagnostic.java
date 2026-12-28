@@ -12,9 +12,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.io.EOFException;
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 
 @Slf4j
 @Component
@@ -29,7 +30,6 @@ public class IntelbrasStatusDiagnostic {
     private final IntelbrasTcpClient tcpClient;
     private final IntelbrasStatusMapper statusMapper;
     private final ProcessAlarmEventUseCase processAlarmEventUseCase;
-    private final Map<Integer, AlarmZone> previousZones = new HashMap<>();
 
     private AlarmPanel previousPanel;
     private boolean suspended;
@@ -39,22 +39,28 @@ public class IntelbrasStatusDiagnostic {
 
     @Scheduled(fixedDelayString = "${guardian.intelbras.poll-interval-ms:1000}")
     public void monitor() {
-
         if (suspended) return;
 
         try {
             AlarmPanel panel = statusMapper.map(tcpClient.queryStatus(password));
+
             if (previousPanel == null) {
                 log.info("Monitoramento da central iniciado");
+                log.info("Modelo: {}", panel.model());
+                log.info("Firmware: {}", panel.firmware());
+                log.info("Alarme ativado: {}", panel.armed());
+                log.info("Quantidade de zonas: {}", panel.zones().size());
             }
+
             processAlarmEventUseCase.execute(previousPanel, panel);
             previousPanel = panel;
-
+        } catch (SocketTimeoutException | SocketException | EOFException e) {
+            previousPanel = null;
+            log.warn("Falha temporária na comunicação com a central: {}", e.getMessage());
         } catch (IOException | IllegalArgumentException e) {
             previousPanel = null;
             suspended = true;
-
-            log.error("Monitoramento suspenso: {}", e.getMessage());
+            log.error("Monitoramento suspenso por erro inesperado", e);
         }
     }
 }
