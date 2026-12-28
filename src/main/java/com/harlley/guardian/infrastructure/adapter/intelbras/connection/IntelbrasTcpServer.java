@@ -5,6 +5,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -16,13 +17,13 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 
-import com.harlley.guardian.infrastructure.adapter.intelbras.protocol.IntelbrasDecoder;
 import com.harlley.guardian.infrastructure.adapter.intelbras.protocol.IntelbrasPacket;
 import com.harlley.guardian.infrastructure.adapter.intelbras.handler.IntelbrasPacketHandler;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
+@ConditionalOnProperty(prefix = "guardian.intelbras", name = "receiver-enabled", havingValue = "true")
 public class IntelbrasTcpServer {
 
     private final IntelbrasProperties properties;

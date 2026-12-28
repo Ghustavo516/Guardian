@@ -1,4 +1,9 @@
 package com.harlley.guardian.domain.model;
 
-public class AlarmZone {
-}
+public record AlarmZone(
+    int number,
+    boolean wireless,
+    boolean openReported,
+    boolean violated,
+    boolean bypassed
+) { }
