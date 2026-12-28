@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: guardian
+  main:
+    web-application-type: none
+
+guardian:
+  intelbras:
+    host: ${INTELBRAS_HOST}
+    port: 9009
+    bind-address: ${GUARDIAN_BIND_ADDRESS:0.0.0.0}
