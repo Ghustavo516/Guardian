@@ -5,7 +5,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "guardian.mqtt")
 public record MqttProperties(
         boolean enabled,
-        boolean host,
+        String host,
         int port,
         String clientId,
         String username,
