@@ -1,5 +1,6 @@
 package com.harlley.guardian.infrastructure.adapter.intelbras;
 
+import com.harlley.guardian.application.port.out.AlarmPanelStatePublisherPort;
 import com.harlley.guardian.application.usecase.ProcessAlarmEventUseCase;
 import com.harlley.guardian.domain.model.AlarmPanel;
 import com.harlley.guardian.domain.model.AlarmZone;
@@ -16,6 +17,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
+import java.util.Optional;
 
 @Slf4j
 @Component
@@ -30,6 +32,7 @@ public class IntelbrasStatusDiagnostic {
     private final IntelbrasTcpClient tcpClient;
     private final IntelbrasStatusMapper statusMapper;
     private final ProcessAlarmEventUseCase processAlarmEventUseCase;
+    private final Optional<AlarmPanelStatePublisherPort> panelStatePublisher;
 
     private AlarmPanel previousPanel;
     private boolean suspended;
@@ -52,6 +55,7 @@ public class IntelbrasStatusDiagnostic {
                 log.info("Quantidade de zonas: {}", panel.zones().size());
             }
 
+            panelStatePublisher.ifPresent(publisher -> publisher.publish(panel));
             processAlarmEventUseCase.execute(previousPanel, panel);
             previousPanel = panel;
         } catch (SocketTimeoutException | SocketException | EOFException e) {

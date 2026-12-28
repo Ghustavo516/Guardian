@@ -1,4 +1,4 @@
 package com.harlley.guardian.application.port.out;
 
-public class AlarmPanelPort {
+public interface AlarmPanelPort {
 }
