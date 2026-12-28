@@ -10,6 +10,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 @Slf4j
@@ -24,42 +26,69 @@ public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePubli
 
     private final Mqtt3AsyncClient mqttClient;
 
-    private String lastState;
+    private Map<String, String> lastStates = Map.of();
     private long lastSentAt;
 
     @Override
     public void publish(AlarmPanel panel) {
 
         if (!mqttClient.getState().isConnected()) {
-            lastState = null;
+            lastStates = Map.of();
             return;
         }
 
-        String state = panel.armed() ? "Armado" : "Desarmado";
+        Map<String, String> states = new LinkedHashMap<>();
+        states.put("guardian/alarm/state", resolveGeneralState(panel));
+
+        if (panel.partitioned()) {
+            states.put("guardian/alarm/partitions/a/state", resolvePartitionState(panel.partitionAArmed()));
+            states.put("guardian/alarm/partitions/b/state", resolvePartitionState(panel.partitionBArmed()));
+        }
 
         long now = System.nanoTime();
-
-        if (state.equals(lastState) && now - lastSentAt < TimeUnit.SECONDS.toNanos(5)) {
+        if (states.equals(lastStates) && now - lastSentAt < TimeUnit.SECONDS.toNanos(5)) {
             return;
         }
 
-        boolean changed = !state.equals(lastState);
+        states.forEach(this::publishState);
+        lastStates = Map.copyOf(states);
+        lastSentAt = now;
+    }
+
+    private void publishState(String topic, String state) {
+
+        boolean changed = !state.equals(lastStates.get(topic));
 
         mqttClient.publishWith()
-                .topic("guardian/alarm/state")
+                .topic(topic)
                 .payload(state.getBytes(StandardCharsets.UTF_8))
                 .qos(MqttQos.AT_LEAST_ONCE)
                 .retain(false)
                 .send()
                 .whenComplete((result, error) -> {
                     if (error != null) {
-                        log.error("Falha ao publicar estado da central", error);
+                        log.error("Falha ao publicar estado: {}", topic, error);
                     } else if (changed) {
-                        log.info("Estado da central publicado: {}", state);
+                        log.info("Estado publicado: {} | {}", topic, state);
                     }
                 });
+    }
 
-        lastState = state;
-        lastSentAt = now;
+    private String resolvePartitionState(boolean armed) {
+        return armed ? "armed_away" : "disarmed";
+    }
+
+    private String resolveGeneralState(AlarmPanel panel) {
+
+        if (!panel.partitioned()) {
+            return panel.armed() ? "Armado" : "Desarmado";
+        }
+        if (panel.partitionAArmed() && panel.partitionBArmed()) {
+            return "Armado";
+        }
+        if (panel.partitionAArmed() || panel.partitionBArmed()) {
+            return "Parcialmente armado";
+        }
+        return "Desarmado";
     }
 }

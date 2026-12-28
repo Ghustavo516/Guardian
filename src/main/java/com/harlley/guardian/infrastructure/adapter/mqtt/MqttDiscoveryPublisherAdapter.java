@@ -44,6 +44,8 @@ public class MqttDiscoveryPublisherAdapter {
             publishZoneDiscovery(Integer.parseInt(zone.trim()));
         }
         publishAlarmStateDiscovery();
+        publishPartitionDiscovery("A");
+        publishPartitionDiscovery("B");
     }
 
     private void publishZoneDiscovery(int zone) {
@@ -107,6 +109,38 @@ public class MqttDiscoveryPublisherAdapter {
                         log.error("Falha no Discovery do estado do alarme", error);
                     } else {
                         log.info("Discovery do estado do alarme publicado");
+                    }
+                });
+    }
+
+    private void publishPartitionDiscovery(String partition) {
+
+        String id = partition.toLowerCase(java.util.Locale.ROOT);
+
+        String topic = "homeassistant/sensor/guardian/partition_%s/config".formatted(id);
+
+        Map<String, Object> payload = Map.of(
+                "name", "Partição " + partition,
+                "unique_id", "guardian_partition_" + id,
+                "state_topic", "guardian/alarm/partitions/%s/state".formatted(id),
+                "value_template", "{{ {'armed_away': 'Armado', 'disarmed': 'Desarmado'}.get(value, 'Desconhecido') }}",
+                "icon", "mdi:shield-home",
+                "expire_after", 15,
+                "qos", 1,
+                "device", createDevice()
+        );
+
+        mqttClient.publishWith()
+                .topic(topic)
+                .payload(objectMapper.writeValueAsBytes(payload))
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        log.error("Falha no Discovery da partição {}", partition, error);
+                    } else {
+                        log.info("Discovery publicado para partição {}", partition);
                     }
                 });
     }

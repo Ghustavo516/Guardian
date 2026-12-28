@@ -5,6 +5,7 @@ import com.harlley.guardian.infrastructure.adapter.intelbras.protocol.IntelbrasM
 import com.harlley.guardian.infrastructure.adapter.intelbras.protocol.IntelbrasPacket;
 import com.harlley.guardian.infrastructure.adapter.intelbras.protocol.IntelbrasStatusRequest;
 import com.harlley.guardian.infrastructure.configuration.properties.IntelbrasProperties;
+import com.harlley.guardian.domain.enums.AlarmPartition;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -40,19 +41,20 @@ public class IntelbrasTcpClient {
         return response;
     }
 
-    public synchronized void arm(String password) throws IOException {
-        executeControlCommand(password, IntelbrasCommand.ARM);
+    public synchronized void arm(String password, AlarmPartition partition) throws IOException {
+        executeControlCommand(password, IntelbrasCommand.ARM, partition);
     }
 
-    public synchronized void disarm(String password) throws IOException {
-        executeControlCommand(password, IntelbrasCommand.DISARM);
+    public synchronized void disarm(String password, AlarmPartition partition) throws IOException {
+        executeControlCommand(password, IntelbrasCommand.DISARM, partition);
     }
 
-    private void executeControlCommand(String password, IntelbrasCommand command) throws IOException {
-        IntelbrasPacket request = IntelbrasMobileRequest.create(password, command);
+    private void executeControlCommand(String password, IntelbrasCommand command, AlarmPartition partition) throws IOException {
+
+        IntelbrasPacket request = IntelbrasMobileRequest.createControl(password, command, partition);
         IntelbrasPacket response = exchange(request);
-        byte[] data = response.data();
 
+        byte[] data = response.data();
         if (data.length != 1) {
             throw new IOException("Resposta inesperada ao comando: " + command);
         }
@@ -61,7 +63,7 @@ public class IntelbrasTcpClient {
         if (responseCode != ACK) {
             throw new IOException("Comando não confirmado: " + command + " | Resposta: 0x" + "%02X".formatted(responseCode));
         }
-        log.info("Comando {} recebido pela central. Aguardando confirmação do estado", command);
+        log.info("Comando {} recebido pela central | Partição: {}", command, partition);
     }
 
     private IntelbrasPacket exchange(IntelbrasPacket request) throws IOException {

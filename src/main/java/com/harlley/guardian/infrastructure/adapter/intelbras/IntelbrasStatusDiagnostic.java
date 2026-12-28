@@ -57,6 +57,16 @@ public class IntelbrasStatusDiagnostic {
 
             panelStatePublisher.ifPresent(publisher -> publisher.publish(panel));
             processAlarmEventUseCase.execute(previousPanel, panel);
+
+            if (previousPanel == null
+                    || previousPanel.partitionAArmed() != panel.partitionAArmed()
+                    || previousPanel.partitionBArmed() != panel.partitionBArmed()) {
+
+                log.info("Central particionada: {}", panel.partitioned());
+                log.info("Partição A ativada: {}", panel.partitionAArmed());
+                log.info("Partição B ativada: {}", panel.partitionBArmed());
+            }
+
             previousPanel = panel;
         } catch (SocketTimeoutException | SocketException | EOFException e) {
             previousPanel = null;
