@@ -67,6 +67,7 @@ public class MqttDiscoveryPublisherAdapter {
         Map<String, Object> payload = Map.of(
                 "name", "Zona " + zone,
                 "unique_id", "guardian_zone_" + zone,
+                "availability_topic", "guardian/alarm/availability",
                 "state_topic", "guardian/alarm/zones/%d/event".formatted(zone),
                 "event_types", List.of(
                         "zone_opened",
@@ -103,6 +104,7 @@ public class MqttDiscoveryPublisherAdapter {
         Map<String, Object> payload = Map.of(
                 "name", "Estado do alarme",
                 "unique_id", "guardian_alarm_state",
+                "availability_topic", "guardian/alarm/availability",
                 "state_topic", "guardian/alarm/state",
                 "icon", "mdi:shield-home",
                 "expire_after", 15,
@@ -133,6 +135,7 @@ public class MqttDiscoveryPublisherAdapter {
 
         Map<String, Object> payload = Map.of(
                 "name", "Partição " + partition,
+                "availability_topic", "guardian/alarm/availability",
                 "unique_id", "guardian_partition_" + id,
                 "state_topic", "guardian/alarm/partitions/%s/state".formatted(id),
                 "value_template", "{{ {'armed_away': 'Armado', 'disarmed': 'Desarmado'}.get(value, 'Desconhecido') }}",

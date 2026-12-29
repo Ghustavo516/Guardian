@@ -37,6 +37,6 @@ topic read guardian/alarm/zones/+/event
 topic read guardian/alarm/diagnostics/+
 
 # Liberar somente no teste final:
-# topic write guardian/alarm/command
-# topic write guardian/alarm/partitions/a/command
-# topic write guardian/alarm/partitions/b/command
+topic write guardian/alarm/command
+topic write guardian/alarm/partitions/a/command
+topic write guardian/alarm/partitions/b/command

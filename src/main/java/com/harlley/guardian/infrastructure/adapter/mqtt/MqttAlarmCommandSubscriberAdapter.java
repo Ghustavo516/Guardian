@@ -2,7 +2,6 @@ package com.harlley.guardian.infrastructure.adapter.mqtt;
 
 import com.harlley.guardian.application.usecase.ControlAlarmUseCase;
 import com.harlley.guardian.domain.enums.AlarmPartition;
-import com.hivemq.client.mqtt.MqttGlobalPublishFilter;
 import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient;
 import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish;
@@ -74,7 +73,6 @@ public class MqttAlarmCommandSubscriberAdapter {
 
     @EventListener(ApplicationReadyEvent.class)
     public void subscribe() {
-        mqttClient.publishes(MqttGlobalPublishFilter.SUBSCRIBED, this::receive);
         initialized = true;
         ensureSubscriptions();
     }
@@ -125,21 +123,22 @@ public class MqttAlarmCommandSubscriberAdapter {
     }
 
     private CompletableFuture<Void> subscribeTopic(String topic) {
+
         return mqttClient.subscribeWith()
                 .topicFilter(topic)
                 .qos(MqttQos.AT_LEAST_ONCE)
+                .callback(this::receive)
                 .send()
                 .thenAccept(ack -> {
-                    if (ack.getReturnCodes().size() != 1
-                            || ack.getReturnCodes().getFirst().getCode() >= 0x80) {
-
+                    if (ack.getReturnCodes().size() != 1 || ack.getReturnCodes().getFirst().getCode() >= 0x80) {
                         throw new IllegalStateException("Inscrição MQTT rejeitada: " + topic);
                     }
-                    log.debug("Inscrição MQTT confirmada: {}", topic);
+                    log.info("Inscrição MQTT confirmada: {}", topic);
                 });
     }
 
     void receive(Mqtt3Publish message) {
+        log.info("Comando MQTT recebido: {}", message.getTopic());
 
         if (!initialized || !readiness.isReady()) {
             return;

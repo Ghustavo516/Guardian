@@ -32,10 +32,18 @@ public class MqttClientConfiguration {
                 .identifier(properties.clientId())
                 .serverHost(properties.host())
                 .serverPort(properties.port())
+                .simpleAuth()
+                .username(properties.username())
+                .password(properties.password().getBytes(StandardCharsets.UTF_8))
+                .applySimpleAuth()
                 .automaticReconnectWithDefaultConfig()
+                .addConnectedListener(context -> {
+                    log.info("Conexão MQTT estabelecida");
+                })
                 .addDisconnectedListener(context -> {
                     readiness.markOffline();
                     context.getReconnector().resubscribeIfSessionExpired(false);
+                    log.warn("Conexão MQTT interrompida");
                 });
 
         if (properties.tlsEnabled()) {
@@ -46,10 +54,6 @@ public class MqttClientConfiguration {
 
         client.connectWith()
                 .cleanSession(true)
-                .simpleAuth()
-                .username(properties.username())
-                .password(properties.password().getBytes(StandardCharsets.UTF_8))
-                .applySimpleAuth()
                 .willPublish()
                 .topic("guardian/alarm/availability")
                 .payload("offline".getBytes(StandardCharsets.UTF_8))
