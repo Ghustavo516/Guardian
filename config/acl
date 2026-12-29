@@ -9,13 +9,17 @@ topic write guardian/alarm/control/availability
 topic write guardian/alarm/partitions/+/state
 topic write guardian/alarm/zones/+/event
 topic write guardian/alarm/diagnostics/+
+topic write guardian/alarm/silent/state
+topic write guardian/alarm/silent/availability
 
 topic write homeassistant/event/guardian/+/config
 topic write homeassistant/sensor/guardian/+/config
 topic write homeassistant/binary_sensor/guardian/+/config
 topic write homeassistant/alarm_control_panel/guardian/+/config
+topic write homeassistant/switch/guardian/+/config
 
 topic read homeassistant/status
+topic read guardian/alarm/silent/command
 
 topic read guardian/alarm/command
 topic read guardian/alarm/partitions/a/command
@@ -35,8 +39,11 @@ topic read guardian/alarm/control/availability
 topic read guardian/alarm/partitions/+/state
 topic read guardian/alarm/zones/+/event
 topic read guardian/alarm/diagnostics/+
+topic read guardian/alarm/silent/state
+topic read guardian/alarm/silent/availability
 
 # Liberar somente no teste final:
 topic write guardian/alarm/command
 topic write guardian/alarm/partitions/a/command
 topic write guardian/alarm/partitions/b/command
+# topic write guardian/alarm/silent/command

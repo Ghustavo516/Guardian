@@ -14,6 +14,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 @Slf4j
@@ -42,6 +43,7 @@ public class MqttDiscoveryPublisherAdapter {
         log.info("Iniciando MQTT Discovery");
 
         synchronizeZones();
+        removeBypassedZonesDiscovery();
 
         // Monitoramento
         publishAlarmStateDiscovery();
@@ -53,6 +55,7 @@ public class MqttDiscoveryPublisherAdapter {
 
         // Monitoramento da Central
         publishDiagnosticsDiscovery();
+        publishSilentModeDiscovery();
 
         // Painéis de controle
         publishAlarmControlDiscovery("a", "Controle Partição A");
@@ -69,6 +72,7 @@ public class MqttDiscoveryPublisherAdapter {
                 "unique_id", "guardian_zone_" + zone,
                 "availability_topic", "guardian/alarm/availability",
                 "state_topic", "guardian/alarm/zones/%d/event".formatted(zone),
+                "json_attributes_topic", zoneMetadataTopic(zone),
                 "event_types", List.of(
                         "zone_opened",
                         "zone_closed",
@@ -93,6 +97,32 @@ public class MqttDiscoveryPublisherAdapter {
                         log.error("Falha ao publicar Discovery da zona {}", zone, error);
                     } else {
                         log.info("Discovery publicado para zona {}", zone);
+                    }
+                });
+
+        publishZoneMetadata(zone, () -> {});
+    }
+
+    private String zoneMetadataTopic(int zone) {
+        return "guardian/alarm/diagnostics/zone_%d_metadata".formatted(zone);
+    }
+
+    private void publishZoneMetadata(int zone, Runnable onFailure) {
+        Map<String, Object> metadata = Map.of(
+                "guardian_source", "guardian_intelbras",
+                "guardian_zone", zone
+        );
+
+        mqttClient.publishWith()
+                .topic(zoneMetadataTopic(zone))
+                .payload(objectMapper.writeValueAsBytes(metadata))
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        onFailure.run();
+                        log.error("Falha ao publicar metadados da zona {}", zone, error);
                     }
                 });
     }
@@ -251,13 +281,149 @@ public class MqttDiscoveryPublisherAdapter {
         publishDiagnosticDiscovery("communication_failure", "Falha de comunicação", "problem", "mdi:lan-disconnect");
     }
 
-    private void publishZoneBypassDiscovery(int zone) {
-        publishDiagnosticDiscovery(
-                "zone_%d_bypassed".formatted(zone),
-                "Anulação Zona " + zone,
-                "problem",
-                "mdi:shield-off-outline"
+    private void publishSilentModeDiscovery() {
+
+        String topic = "homeassistant/switch/guardian/silent_mode/config";
+
+        Map<String, Object> payload = Map.ofEntries(
+                Map.entry("name", "Modo silencioso"),
+                Map.entry("unique_id", "guardian_silent_mode"),
+                Map.entry("icon", "mdi:volume-off"),
+
+                Map.entry("state_topic", "guardian/alarm/silent/state"),
+                Map.entry("command_topic", "guardian/alarm/silent/command"),
+
+                Map.entry("payload_on", "ON"),
+                Map.entry("payload_off", "OFF"),
+                Map.entry("state_on", "ON"),
+                Map.entry("state_off", "OFF"),
+
+                Map.entry("availability_mode", "all"),
+                Map.entry("availability", List.of(
+                        Map.of("topic", "guardian/alarm/availability"),
+                        Map.of("topic", "guardian/alarm/silent/availability")
+                )),
+
+                Map.entry("optimistic", false),
+                Map.entry("retain", false),
+                Map.entry("qos", 1),
+                Map.entry("device", createDevice())
         );
+
+        mqttClient.publishWith()
+                .topic(topic)
+                .payload(objectMapper.writeValueAsBytes(payload))
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        log.error("Falha no Discovery do modo silencioso", error);
+                    } else {
+                        log.info("Discovery do modo silencioso publicado");
+                    }
+                });
+    }
+
+    private void removeBypassedZonesDiscovery() {
+        clearRetainedTopic(
+                "homeassistant/sensor/guardian/bypassed_zones/config",
+                () -> {}
+        );
+        clearRetainedTopic(
+                "guardian/alarm/diagnostics/bypassed_zones",
+                () -> {}
+        );
+    }
+
+    private void publishBypassedSensorDiscovery(int zone, Runnable onFailure) {
+        String id = "active_bypass_" + zone;
+
+        // Resolve o nome atual da entidade no Home Assistant, sem cadastro duplicado.
+        String valueTemplate = """
+                {%- set ns = namespace(sensor='Aguardando identificação') -%}
+                {%- for entity in states.event -%}
+                    {%- if entity.attributes.get('guardian_source') == 'guardian_intelbras'
+                          and entity.attributes.get('guardian_zone') == %d -%}
+                        {%- set ns.sensor = entity.name -%}
+                    {%- endif -%}
+                {%- endfor -%}
+                {{ ns.sensor }}
+                """.formatted(zone);
+
+        Map<String, Object> payload = Map.ofEntries(
+                Map.entry("name", "Anulado"),
+                Map.entry("unique_id", "guardian_" + id),
+                Map.entry("state_topic", "guardian/alarm/diagnostics/" + id),
+                Map.entry("value_template", valueTemplate),
+                Map.entry("availability_topic", "guardian/alarm/availability"),
+                Map.entry("entity_category", "diagnostic"),
+                Map.entry("icon", "mdi:shield-off-outline"),
+                Map.entry("expire_after", 15),
+                Map.entry("qos", 1),
+                Map.entry("device", createDevice())
+        );
+
+        mqttClient.publishWith()
+                .topic("homeassistant/sensor/guardian/" + id + "/config")
+                .payload(objectMapper.writeValueAsBytes(payload))
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        onFailure.run();
+                        log.error("Falha no Discovery da anulação da zona {}", zone, error);
+                    }
+                });
+    }
+
+    private void removeBypassedSensorDiscovery(int zone, Runnable onFailure) {
+        String id = "active_bypass_" + zone;
+
+        clearRetainedTopic(
+                "homeassistant/sensor/guardian/" + id + "/config",
+                onFailure
+        );
+        clearRetainedTopic(
+                "guardian/alarm/diagnostics/" + id,
+                onFailure
+        );
+    }
+
+    private void clearRetainedTopic(String topic, Runnable onFailure) {
+        mqttClient.publishWith()
+                .topic(topic)
+                .payload(new byte[0])
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        onFailure.run();
+                        log.error("Falha ao limpar tópico {}", topic, error);
+                    }
+                });
+    }
+
+    public void synchronizeBypassedSensors(
+            Set<Integer> bypassedZones,
+            Runnable onFailure) {
+
+        if (!mqttClient.getState().isConnected()) {
+            onFailure.run();
+            return;
+        }
+
+        // Usa tópicos novos, distintos dos diagnósticos legados removidos no startup.
+        for (int zone = 1; zone <= 48; zone++) {
+            if (bypassedZones.contains(zone) && isValidZone(zone)) {
+                publishZoneMetadata(zone, onFailure);
+                publishBypassedSensorDiscovery(zone, onFailure);
+            } else {
+                removeBypassedSensorDiscovery(zone, onFailure);
+            }
+        }
     }
 
     private void removeZoneBypassDiscovery(int zone) {
@@ -319,11 +485,17 @@ public class MqttDiscoveryPublisherAdapter {
         for (int zone = 1; zone <= 48; zone++) {
             if (selectedZones.contains(zone)) {
                 publishZoneDiscovery(zone);
-                publishZoneBypassDiscovery(zone);
             } else {
                 removeZoneDiscovery(zone);
-                removeZoneBypassDiscovery(zone);
+                clearRetainedTopic(zoneMetadataTopic(zone), () -> {});
             }
+
+            // Remove apenas entidades de anulação dos formatos antigos.
+            removeZoneBypassDiscovery(zone);
+            clearRetainedTopic(
+                    "homeassistant/binary_sensor/guardian/active_bypass_%d/config".formatted(zone),
+                    () -> {}
+            );
         }
         log.info("Discovery sincronizado. Zonas selecionadas: {}", selectedZones);
     }

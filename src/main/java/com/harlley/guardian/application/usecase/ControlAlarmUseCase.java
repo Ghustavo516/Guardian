@@ -13,6 +13,8 @@ public class ControlAlarmUseCase {
     private final AlarmControlPort alarmControlPort;
     private final Duration confirmationTimeout;
 
+    private static final long CONFIRMATION_POLL_INTERVAL_MS = 250;
+
     public ControlAlarmUseCase(AlarmControlPort alarmControlPort, Duration confirmationTimeout) {
         this.alarmControlPort = alarmControlPort;
         this.confirmationTimeout = confirmationTimeout;
@@ -27,13 +29,13 @@ public class ControlAlarmUseCase {
     }
 
     private synchronized AlarmPanel execute(AlarmPartition partition, boolean armed) throws IOException, InterruptedException {
-
         Objects.requireNonNull(partition, "Partição obrigatória");
         AlarmPanel current = alarmControlPort.readState();
 
         if (!current.partitioned() && partition != AlarmPartition.ALL) {
             throw new IllegalArgumentException("A central não está particionada");
         }
+
         if (hasDesiredState(current, partition, armed)) {
             return current;
         }
@@ -47,11 +49,10 @@ public class ControlAlarmUseCase {
 
         while (System.nanoTime() < deadline) {
             AlarmPanel updated = alarmControlPort.readState();
-
             if (hasDesiredState(updated, partition, armed)) {
                 return updated;
             }
-            Thread.sleep(1000);
+            Thread.sleep(CONFIRMATION_POLL_INTERVAL_MS);
         }
         throw new IOException("Comando enviado, mas o estado da partição não foi confirmado");
     }

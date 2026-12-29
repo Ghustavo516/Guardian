@@ -64,21 +64,44 @@ public class IntelbrasTcpClient {
         executeControlCommand(password, IntelbrasCommand.DISARM, partition);
     }
 
-    private void executeControlCommand(String password, IntelbrasCommand command, AlarmPartition partition) throws IOException {
+    private void executeControlCommand(
+            String password,
+            IntelbrasCommand command,
+            AlarmPartition partition
+    ) throws IOException {
 
-        IntelbrasPacket request = IntelbrasMobileRequest.createControl(password, command, partition);
+        IntelbrasPacket request =
+                IntelbrasMobileRequest.createControl(password, command, partition);
+
+        long startedAt = System.nanoTime();
+
         IntelbrasPacket response = exchange(request);
 
         byte[] data = response.data();
+
         if (data.length != 1) {
             throw new IOException("Resposta inesperada ao comando: " + command);
         }
 
         int responseCode = Byte.toUnsignedInt(data[0]);
+
         if (responseCode != ACK) {
-            throw new IOException("Comando não confirmado: " + command + " | Resposta: 0x" + "%02X".formatted(responseCode));
+            throw new IOException(
+                    "Comando não confirmado: " + command
+                            + " | Resposta: 0x" + "%02X".formatted(responseCode)
+            );
         }
-        log.info("Comando {} recebido pela central | Partição: {}", command, partition);
+
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(
+                System.nanoTime() - startedAt
+        );
+
+        log.info(
+                "Comando {} aceito pela central | Partição: {} | ACK em {} ms",
+                command,
+                partition,
+                elapsedMs
+        );
     }
 
     private IntelbrasPacket exchange(IntelbrasPacket request) throws IOException {
