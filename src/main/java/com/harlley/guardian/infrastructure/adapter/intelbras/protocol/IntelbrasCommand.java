@@ -11,7 +11,8 @@ public enum IntelbrasCommand {
     STATUS_PARTIAL(0x5A),
     STATUS_COMPLETE(0x5B),
     ARM(0x41),
-    DISARM(0x44);
+    DISARM(0x44),
+    ISEC_PROGRAM(0xE7);
 
     private final int code;
 }

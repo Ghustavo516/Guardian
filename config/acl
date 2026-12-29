@@ -46,4 +46,4 @@ topic read guardian/alarm/silent/availability
 topic write guardian/alarm/command
 topic write guardian/alarm/partitions/a/command
 topic write guardian/alarm/partitions/b/command
-# topic write guardian/alarm/silent/command
+topic write guardian/alarm/silent/command

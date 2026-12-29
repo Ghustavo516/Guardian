@@ -95,6 +95,8 @@ services:
       MQTT_TLS_ENABLED: "false"
       MQTT_DISCOVERY_ZONES: "${MQTT_DISCOVERY_ZONES:?Defina as zonas da central}"
       MQTT_CONTROL_ENABLED: "${MQTT_CONTROL_ENABLED:-false}"
+      INTELBRAS_PROGRAMMING_PASSWORD: "${INTELBRAS_PROGRAMMING_PASSWORD:-}"
+      MQTT_SILENT_MODE_ENABLED: "${MQTT_SILENT_MODE_ENABLED:-false}"
     group_add:
       - "1883"
     volumes:
