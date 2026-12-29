@@ -70,10 +70,12 @@ public class IntelbrasStatusDiagnostic {
             previousPanel = panel;
         } catch (SocketTimeoutException | SocketException | EOFException e) {
             previousPanel = null;
+            panelStatePublisher.ifPresent(AlarmPanelStatePublisherPort::unavailable);
             log.warn("Falha temporária na comunicação com a central: {}", e.getMessage());
         } catch (IOException | IllegalArgumentException e) {
             previousPanel = null;
             suspended = true;
+            panelStatePublisher.ifPresent(AlarmPanelStatePublisherPort::unavailable);
             log.error("Monitoramento suspenso por erro inesperado", e);
         }
     }

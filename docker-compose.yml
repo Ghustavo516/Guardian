@@ -6,20 +6,45 @@ services:
     volumes:
       - mqtt-auth:/auth
       - mqtt-secrets:/secrets
-    entrypoint: ["/bin/sh", "-ec"]
+      - mqtt-ha-secrets:/ha-secrets
+      - ./config/acl:/source/acl:ro
+    entrypoint: [ "/bin/sh", "-ec" ]
     command:
       - |
         umask 077
+        
         if [ ! -s /secrets/mqtt-password ]; then
           head -c 32 /dev/urandom | od -An -tx1 | tr -d '[:space:]' > /secrets/mqtt-password
         fi
+        
         chown 0:1883 /secrets/mqtt-password
         chmod 640 /secrets/mqtt-password
+        
         if [ ! -s /auth/passwd ]; then
           mosquitto_passwd -b -c /auth/passwd guardian "$$(cat /secrets/mqtt-password)"
         fi
+        
+        chmod 700 /ha-secrets
+        
+        if ! grep -q '^homeassistant:' /auth/passwd; then
+          if [ ! -s /ha-secrets/mqtt-password ]; then
+            head -c 32 /dev/urandom | od -An -tx1 | tr -d '[:space:]' > /ha-secrets/mqtt-password
+          fi
+        
+          chmod 600 /ha-secrets/mqtt-password
+        
+          mosquitto_passwd -b /auth/passwd homeassistant "$$(cat /ha-secrets/mqtt-password)"
+        fi
+        
         chown 1883:1883 /auth/passwd
         chmod 600 /auth/passwd
+        
+        cp /source/acl /auth/acl.tmp
+        chown 1883:1883 /auth/acl.tmp
+        chmod 600 /auth/acl.tmp
+        mv /auth/acl.tmp /auth/acl
+        
+        echo "Inicialização MQTT concluída"
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -78,6 +103,7 @@ volumes:
   mosquitto-data:
   mqtt-auth:
   mqtt-secrets:
+  mqtt-ha-secrets:
 
 networks:
   guardian-network:

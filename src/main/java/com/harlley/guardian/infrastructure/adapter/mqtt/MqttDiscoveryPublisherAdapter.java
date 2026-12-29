@@ -43,9 +43,19 @@ public class MqttDiscoveryPublisherAdapter {
         for (String zone : configuredZones.split(",")) {
             publishZoneDiscovery(Integer.parseInt(zone.trim()));
         }
+
+        // Monitoramento
         publishAlarmStateDiscovery();
         publishPartitionDiscovery("A");
         publishPartitionDiscovery("B");
+
+        // Disponibilidade do controle
+        publishControlOffline();
+
+        // Painéis de controle
+        publishAlarmControlDiscovery("a", "Controle Partição A");
+        publishAlarmControlDiscovery("b", "Controle Partição B");
+        publishAlarmControlDiscovery("all", "Controle Geral");
     }
 
     private void publishZoneDiscovery(int zone) {
@@ -143,6 +153,66 @@ public class MqttDiscoveryPublisherAdapter {
                         log.info("Discovery publicado para partição {}", partition);
                     }
                 });
+    }
+
+    private void publishAlarmControlDiscovery(String partition, String name) {
+
+        boolean general = "all".equals(partition);
+
+        String baseTopic = general
+                ? "guardian/alarm"
+                : "guardian/alarm/partitions/" + partition;
+
+        String stateTopic = general
+                ? "guardian/alarm/control/state"
+                : baseTopic + "/state";
+
+        String topic = "homeassistant/alarm_control_panel/guardian/partition_%s/config".formatted(partition);
+
+        Map<String, Object> payload = Map.ofEntries(
+                Map.entry("name", name),
+                Map.entry("unique_id", "guardian_control_" + partition),
+                Map.entry("state_topic", stateTopic),
+                Map.entry("command_topic", baseTopic + "/command"),
+                Map.entry("availability_mode", "all"),
+                Map.entry("availability", List.of(
+                        Map.of("topic", "guardian/alarm/availability"),
+                        Map.of("topic", "guardian/alarm/control/availability")
+                )),
+                Map.entry("supported_features", List.of("arm_away")),
+                Map.entry("payload_arm_away", "ARM_AWAY"),
+                Map.entry("payload_disarm", "DISARM"),
+                Map.entry("code_arm_required", false),
+                Map.entry("code_disarm_required", false),
+                Map.entry("command_template", "{\"action\":\"{{ action }}\",\"issued_at\":{{ (as_timestamp(now()) * 1000) | int }}}"),
+                Map.entry("qos", 1),
+                Map.entry("retain", false),
+                Map.entry("device", createDevice())
+        );
+
+        mqttClient.publishWith()
+                .topic(topic)
+                .payload(objectMapper.writeValueAsBytes(payload))
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        log.error("Falha no Discovery do controle {}", partition, error);
+                    } else {
+                        log.info("Discovery publicado: {}", name);
+                    }
+                });
+    }
+
+    private void publishControlOffline() {
+
+        mqttClient.publishWith()
+                .topic("guardian/alarm/control/availability")
+                .payload("offline".getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send();
     }
 
     private Map<String, Object> createDevice() {

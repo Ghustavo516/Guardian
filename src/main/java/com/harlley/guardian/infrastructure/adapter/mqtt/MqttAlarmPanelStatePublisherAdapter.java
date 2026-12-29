@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePublisherPort {
 
     private final Mqtt3AsyncClient mqttClient;
+    private final MqttControlReadiness readiness;
 
     private Map<String, String> lastStates = Map.of();
     private long lastSentAt;
@@ -39,6 +40,9 @@ public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePubli
 
         Map<String, String> states = new LinkedHashMap<>();
         states.put("guardian/alarm/state", resolveGeneralState(panel));
+        states.put("guardian/alarm/control/state", resolveGeneralControlState(panel));
+        states.put("guardian/alarm/control/availability", readiness.isReady() ? "online" : "offline");
+        states.put("guardian/alarm/availability", "online");
 
         if (panel.partitioned()) {
             states.put("guardian/alarm/partitions/a/state", resolvePartitionState(panel.partitionAArmed()));
@@ -63,7 +67,7 @@ public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePubli
                 .topic(topic)
                 .payload(state.getBytes(StandardCharsets.UTF_8))
                 .qos(MqttQos.AT_LEAST_ONCE)
-                .retain(false)
+                .retain(topic.endsWith("/availability"))
                 .send()
                 .whenComplete((result, error) -> {
                     if (error != null) {
@@ -90,5 +94,47 @@ public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePubli
             return "Parcialmente armado";
         }
         return "Desarmado";
+    }
+
+    private String resolveGeneralControlState(AlarmPanel panel) {
+
+        if (!panel.partitioned()) {
+            return resolvePartitionState(panel.armed());
+        }
+        if (panel.partitionAArmed() && panel.partitionBArmed()) {
+            return "armed_away";
+        }
+        if (!panel.partitionAArmed() && !panel.partitionBArmed()) {
+            return "disarmed";
+        }
+        return "None";
+    }
+
+    @Override
+    public void unavailable() {
+        if (mqttClient.getState().isConnected()) {
+            publishState("guardian/alarm/availability", "offline");
+        }
+        lastStates = Map.of("guardian/alarm/availability", "offline");
+    }
+
+    @jakarta.annotation.PreDestroy
+    public void shutdown() {
+        if (!mqttClient.getState().isConnected()) {
+            return;
+        }
+
+        try {
+            mqttClient.publishWith()
+                    .topic("guardian/alarm/availability")
+                    .payload("offline".getBytes(StandardCharsets.UTF_8))
+                    .qos(MqttQos.AT_LEAST_ONCE)
+                    .retain(true)
+                    .send()
+                    .get(2, TimeUnit.SECONDS);
+
+        } catch (Exception e) {
+            log.warn("Não foi possível publicar indisponibilidade no encerramento");
+        }
     }
 }

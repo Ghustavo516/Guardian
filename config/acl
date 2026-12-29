@@ -1,0 +1,35 @@
+user guardian
+
+topic write guardian/alarm/state
+topic write guardian/alarm/control/state
+topic write guardian/alarm/availability
+topic write guardian/alarm/control/availability
+topic write guardian/alarm/partitions/+/state
+topic write guardian/alarm/zones/+/event
+
+topic write homeassistant/event/guardian/+/config
+topic write homeassistant/sensor/guardian/+/config
+topic write homeassistant/alarm_control_panel/guardian/+/config
+topic read homeassistant/status
+
+topic read guardian/alarm/command
+topic read guardian/alarm/partitions/a/command
+topic read guardian/alarm/partitions/b/command
+
+
+user homeassistant
+
+topic read homeassistant/#
+topic write homeassistant/status
+
+topic read guardian/alarm/state
+topic read guardian/alarm/control/state
+topic read guardian/alarm/availability
+topic read guardian/alarm/control/availability
+topic read guardian/alarm/partitions/+/state
+topic read guardian/alarm/zones/+/event
+
+# Liberar somente no teste final:
+# topic write guardian/alarm/command
+# topic write guardian/alarm/partitions/a/command
+# topic write guardian/alarm/partitions/b/command
