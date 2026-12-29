@@ -60,37 +60,49 @@ services:
       - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mosquitto-data:/mosquitto/data
       - mqtt-auth:/mosquitto/auth:ro
+    healthcheck:
+      test: [ "CMD", "nc", "-z", "-w", "2", "127.0.0.1", "1883" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     networks:
       - guardian-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   guardian:
     build: .
     container_name: guardian
     restart: unless-stopped
     depends_on:
-      - mosquitto
+      mosquitto:
+        condition: service_healthy
     environment:
       TZ: America/Sao_Paulo
-      SERVER_PORT: "${SERVER_PORT:-8095}"
       INTELBRAS_HOST: "${INTELBRAS_HOST:?Defina o IP da central}"
       INTELBRAS_PORT: "${INTELBRAS_PORT:-9009}"
       INTELBRAS_USER_PASSWORD: "${INTELBRAS_USER_PASSWORD:?Defina a senha da central}"
       MQTT_ENABLED: "true"
       MQTT_HOST: "mosquitto"
       MQTT_PORT: "1883"
+      MQTT_CLIENT_ID: "${MQTT_CLIENT_ID:-guardian}"
       MQTT_USERNAME: "guardian"
       MQTT_TLS_ENABLED: "false"
+      MQTT_DISCOVERY_ZONES: "${MQTT_DISCOVERY_ZONES:?Defina as zonas da central}"
+      MQTT_CONTROL_ENABLED: "${MQTT_CONTROL_ENABLED:-false}"
     group_add:
       - "1883"
     volumes:
       - mqtt-secrets:/run/guardian:ro
-    entrypoint: ["/bin/sh", "-ec"]
+    entrypoint: [ "/bin/sh", "-ec" ]
     command:
       - |
         export MQTT_PASSWORD="$$(cat /run/guardian/mqtt-password)"
         exec java -jar /app/app.jar
-    ports:
-      - "127.0.0.1:${SERVER_PORT:-8095}:${SERVER_PORT:-8095}"
     networks:
       - guardian-network
     logging:

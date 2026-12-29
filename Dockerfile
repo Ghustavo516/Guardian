@@ -11,5 +11,4 @@ RUN addgroup -S guardian && adduser -S guardian -G guardian
 WORKDIR /app
 COPY --from=builder --chown=guardian:guardian /app/target/*.jar /app/app.jar
 USER guardian
-EXPOSE 8095
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
