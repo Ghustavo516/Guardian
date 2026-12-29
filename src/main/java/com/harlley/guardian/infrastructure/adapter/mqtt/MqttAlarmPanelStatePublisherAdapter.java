@@ -43,6 +43,10 @@ public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePubli
         states.put("guardian/alarm/control/state", resolveGeneralControlState(panel));
         states.put("guardian/alarm/control/availability", readiness.isReady() ? "online" : "offline");
         states.put("guardian/alarm/availability", "online");
+        states.put("guardian/alarm/diagnostics/siren", resolveBinaryState(panel.sirenActive()));
+        states.put("guardian/alarm/diagnostics/power_failure", resolveBinaryState(panel.powerFailure()));
+        states.put("guardian/alarm/diagnostics/battery_low", resolveBinaryState(panel.batteryLow()));
+        states.put("guardian/alarm/diagnostics/communication_failure", resolveBinaryState(panel.communicationFailure()));
 
         if (panel.partitioned()) {
             states.put("guardian/alarm/partitions/a/state", resolvePartitionState(panel.partitionAArmed()));
@@ -136,5 +140,9 @@ public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePubli
         } catch (Exception e) {
             log.warn("Não foi possível publicar indisponibilidade no encerramento");
         }
+    }
+
+    private String resolveBinaryState(boolean active) {
+        return active ? "ON" : "OFF";
     }
 }

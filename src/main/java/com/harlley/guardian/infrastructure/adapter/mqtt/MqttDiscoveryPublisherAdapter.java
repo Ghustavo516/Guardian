@@ -51,6 +51,9 @@ public class MqttDiscoveryPublisherAdapter {
         // Disponibilidade do controle
         publishControlOffline();
 
+        // Monitoramento da Central
+        publishDiagnosticsDiscovery();
+
         // Painéis de controle
         publishAlarmControlDiscovery("a", "Controle Partição A");
         publishAlarmControlDiscovery("b", "Controle Partição B");
@@ -202,6 +205,47 @@ public class MqttDiscoveryPublisherAdapter {
                         log.info("Discovery publicado: {}", name);
                     }
                 });
+    }
+
+    private void publishDiagnosticDiscovery(String id, String name, String deviceClass, String icon) {
+
+        String topic = "homeassistant/binary_sensor/guardian/%s/config".formatted(id);
+
+        Map<String, Object> payload = Map.ofEntries(
+                Map.entry("name", name),
+                Map.entry("unique_id", "guardian_diagnostic_" + id),
+                Map.entry("state_topic", "guardian/alarm/diagnostics/" + id),
+                Map.entry("availability_topic", "guardian/alarm/availability"),
+                Map.entry("device_class", deviceClass),
+                Map.entry("entity_category", "diagnostic"),
+                Map.entry("payload_on", "ON"),
+                Map.entry("payload_off", "OFF"),
+                Map.entry("expire_after", 15),
+                Map.entry("icon", icon),
+                Map.entry("qos", 1),
+                Map.entry("device", createDevice())
+        );
+
+        mqttClient.publishWith()
+                .topic(topic)
+                .payload(objectMapper.writeValueAsBytes(payload))
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        log.error("Falha no Discovery: {}", name, error);
+                    } else {
+                        log.info("Discovery publicado: {}", name);
+                    }
+                });
+    }
+
+    private void publishDiagnosticsDiscovery() {
+        publishDiagnosticDiscovery("siren", "Sirene", "running", "mdi:alarm-bell");
+        publishDiagnosticDiscovery("power_failure", "Falha de energia", "problem", "mdi:power-plug-off");
+        publishDiagnosticDiscovery("battery_low", "Bateria baixa", "battery", "mdi:battery-alert");
+        publishDiagnosticDiscovery("communication_failure", "Falha de comunicação", "problem", "mdi:lan-disconnect");
     }
 
     private List<Integer> resolveConfiguredZones() {
