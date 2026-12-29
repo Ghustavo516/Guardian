@@ -53,6 +53,11 @@ public class MqttAlarmPanelStatePublisherAdapter implements AlarmPanelStatePubli
             states.put("guardian/alarm/partitions/b/state", resolvePartitionState(panel.partitionBArmed()));
         }
 
+        for (var zone : panel.zones()) {
+            states.put("guardian/alarm/diagnostics/zone_%d_bypassed".formatted(zone.number()),
+                    resolveBinaryState(zone.bypassed()));
+        }
+
         long now = System.nanoTime();
         if (states.equals(lastStates) && now - lastSentAt < TimeUnit.SECONDS.toNanos(5)) {
             return;

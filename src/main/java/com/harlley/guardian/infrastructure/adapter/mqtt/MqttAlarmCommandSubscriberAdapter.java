@@ -7,9 +7,9 @@ import com.hivemq.client.mqtt.datatypes.MqttQos;
 import com.hivemq.client.mqtt.mqtt3.Mqtt3AsyncClient;
 import com.hivemq.client.mqtt.mqtt3.message.publish.Mqtt3Publish;
 import jakarta.annotation.PreDestroy;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(
         prefix = "guardian.mqtt",
         name = {"enabled", "control-enabled"},
@@ -46,12 +45,32 @@ public class MqttAlarmCommandSubscriberAdapter {
     private final ControlAlarmUseCase controlAlarmUseCase;
     private final MqttControlReadiness readiness;
 
-    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final ExecutorService executor;
     private final AtomicBoolean subscribing = new AtomicBoolean(false);
     private final AtomicBoolean busy = new AtomicBoolean(false);
 
     private volatile boolean initialized;
     private long lastAcceptedAt;
+
+    @Autowired
+    public MqttAlarmCommandSubscriberAdapter(Mqtt3AsyncClient mqttClient,
+                                             ObjectMapper objectMapper,
+                                             ControlAlarmUseCase controlAlarmUseCase,
+                                             MqttControlReadiness readiness) {
+        this(mqttClient, objectMapper, controlAlarmUseCase, readiness, Executors.newSingleThreadExecutor());
+    }
+
+    MqttAlarmCommandSubscriberAdapter(Mqtt3AsyncClient mqttClient,
+                                      ObjectMapper objectMapper,
+                                      ControlAlarmUseCase controlAlarmUseCase,
+                                      MqttControlReadiness readiness,
+                                      ExecutorService executor) {
+        this.mqttClient = mqttClient;
+        this.objectMapper = objectMapper;
+        this.controlAlarmUseCase = controlAlarmUseCase;
+        this.readiness = readiness;
+        this.executor = executor;
+    }
 
     @EventListener(ApplicationReadyEvent.class)
     public void subscribe() {
@@ -120,7 +139,7 @@ public class MqttAlarmCommandSubscriberAdapter {
                 });
     }
 
-    private void receive(Mqtt3Publish message) {
+    void receive(Mqtt3Publish message) {
 
         if (!initialized || !readiness.isReady()) {
             return;

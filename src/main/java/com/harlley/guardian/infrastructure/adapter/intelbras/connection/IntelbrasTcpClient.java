@@ -41,6 +41,21 @@ public class IntelbrasTcpClient {
         return response;
     }
 
+    public synchronized IntelbrasPacket queryCompleteStatus(String password) throws IOException {
+
+        IntelbrasPacket request = IntelbrasStatusRequest.createComplete(password);
+        IntelbrasPacket response = exchange(request);
+        byte[] data = response.data();
+
+        if (data.length == 1) {
+            throw new IOException("Resposta curta da central: 0x" + "%02X".formatted(Byte.toUnsignedInt(data[0])));
+        }
+        if (data.length == 0) {
+            throw new IOException("Resposta vazia da central");
+        }
+        return response;
+    }
+
     public synchronized void arm(String password, AlarmPartition partition) throws IOException {
         executeControlCommand(password, IntelbrasCommand.ARM, partition);
     }

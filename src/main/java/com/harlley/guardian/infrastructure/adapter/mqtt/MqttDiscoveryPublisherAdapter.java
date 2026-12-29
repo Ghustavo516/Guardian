@@ -248,6 +248,31 @@ public class MqttDiscoveryPublisherAdapter {
         publishDiagnosticDiscovery("communication_failure", "Falha de comunicação", "problem", "mdi:lan-disconnect");
     }
 
+    private void publishZoneBypassDiscovery(int zone) {
+        publishDiagnosticDiscovery(
+                "zone_%d_bypassed".formatted(zone),
+                "Anulação Zona " + zone,
+                "problem",
+                "mdi:shield-off-outline"
+        );
+    }
+
+    private void removeZoneBypassDiscovery(int zone) {
+        String topic = "homeassistant/binary_sensor/guardian/zone_%d_bypassed/config".formatted(zone);
+
+        mqttClient.publishWith()
+                .topic(topic)
+                .payload(new byte[0])
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        log.error("Falha ao remover diagnóstico da zona {}", zone, error);
+                    }
+                });
+    }
+
     private List<Integer> resolveConfiguredZones() {
         if ("all".equalsIgnoreCase(configuredZones.trim())) {
             return IntStream.rangeClosed(1, 48)
@@ -291,8 +316,10 @@ public class MqttDiscoveryPublisherAdapter {
         for (int zone = 1; zone <= 48; zone++) {
             if (selectedZones.contains(zone)) {
                 publishZoneDiscovery(zone);
+                publishZoneBypassDiscovery(zone);
             } else {
                 removeZoneDiscovery(zone);
+                removeZoneBypassDiscovery(zone);
             }
         }
         log.info("Discovery sincronizado. Zonas selecionadas: {}", selectedZones);
