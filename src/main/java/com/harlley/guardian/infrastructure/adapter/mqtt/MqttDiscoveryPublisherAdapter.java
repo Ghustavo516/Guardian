@@ -11,8 +11,10 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 @Slf4j
 @Component
@@ -37,12 +39,9 @@ public class MqttDiscoveryPublisherAdapter {
             log.warn("MQTT indisponível para Discovery");
             return;
         }
-
         log.info("Iniciando MQTT Discovery");
 
-        for (String zone : configuredZones.split(",")) {
-            publishZoneDiscovery(Integer.parseInt(zone.trim()));
-        }
+        synchronizeZones();
 
         // Monitoramento
         publishAlarmStateDiscovery();
@@ -203,6 +202,61 @@ public class MqttDiscoveryPublisherAdapter {
                         log.info("Discovery publicado: {}", name);
                     }
                 });
+    }
+
+    private List<Integer> resolveConfiguredZones() {
+        if ("all".equalsIgnoreCase(configuredZones.trim())) {
+            return IntStream.rangeClosed(1, 48)
+                    .filter(this::isValidZone)
+                    .boxed()
+                    .toList();
+        }
+
+        return Arrays.stream(configuredZones.split(","))
+                .map(String::trim)
+                .map(Integer::parseInt)
+                .peek(zone -> {
+                    if (!isValidZone(zone)) {
+                        throw new IllegalArgumentException("Zona inválida: " + zone);
+                    }
+                })
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    private void removeZoneDiscovery(int zone) {
+        String topic = "homeassistant/event/guardian/zone_%d/config".formatted(zone);
+
+        mqttClient.publishWith()
+                .topic(topic)
+                .payload(new byte[0])
+                .qos(MqttQos.AT_LEAST_ONCE)
+                .retain(true)
+                .send()
+                .whenComplete((result, error) -> {
+                    if (error != null) {
+                        log.error("Falha ao remover Discovery da zona {}", zone, error);
+                    }
+                });
+    }
+
+    private void synchronizeZones() {
+        List<Integer> selectedZones = resolveConfiguredZones();
+
+        for (int zone = 1; zone <= 48; zone++) {
+            if (selectedZones.contains(zone)) {
+                publishZoneDiscovery(zone);
+            } else {
+                removeZoneDiscovery(zone);
+            }
+        }
+        log.info("Discovery sincronizado. Zonas selecionadas: {}", selectedZones);
+    }
+
+    private boolean isValidZone(int zone) {
+        return (zone >= 1 && zone <= 18)
+                || (zone >= 25 && zone <= 48);
     }
 
     private void publishControlOffline() {
