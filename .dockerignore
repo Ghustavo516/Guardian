@@ -1,0 +1,35 @@
+# Git
+.git
+.gitignore
+
+# Build
+target/
+build/
+dist/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# Environment
+.env
+.env-*
+.env.*
+
+# MQTT
+config/acl.runtime
+
+# Network captures
+*.pcap
+*.pcapng
+
+# Logs
+*.log
+logs/
+
+# Documentation
+HELP.md
+README.md

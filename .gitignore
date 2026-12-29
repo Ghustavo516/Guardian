@@ -32,6 +32,16 @@ build/
 
 ### VS Code ###
 .vscode/
-.env
 
+### Environment ###
+.env
+.env-*
+.env.*
+!.env-example
+
+### MQTT ###
 config/acl.runtime
+
+### Network captures ###
+*.pcap
+*.pcapng
